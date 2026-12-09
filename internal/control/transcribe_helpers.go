@@ -1,7 +1,9 @@
 package control
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
@@ -87,6 +89,9 @@ func resampleLinear(in []float32, srcSR, dstSR int) []float32 {
 	return out
 }
 
+// wavFormatIEEEFloat is the WAV format tag for IEEE float samples.
+const wavFormatIEEEFloat = 3
+
 func readWAV16kMono(path string) ([]float32, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -96,6 +101,13 @@ func readWAV16kMono(path string) ([]float32, error) {
 	dec := wav.NewDecoder(f)
 	if !dec.IsValidFile() {
 		return nil, fmt.Errorf("invalid WAV: %s", path)
+	}
+	format := dec.WavAudioFormat
+	if format == 0 {
+		format, err = wavFormatTag(f)
+		if err != nil {
+			return nil, err
+		}
 	}
 	buf, err := dec.FullPCMBuffer()
 	if err != nil {
@@ -110,29 +122,77 @@ func readWAV16kMono(path string) ([]float32, error) {
 		return nil, fmt.Errorf("no channels in wav")
 	}
 	bitDepth := buf.SourceBitDepth
-	scale, err := wavFullScale(bitDepth)
-	if err != nil {
-		return nil, err
-	}
 	frames := len(buf.Data) / ch
 	mono := make([]float32, frames)
-	for i := 0; i < frames; i++ {
-		var sum int64
-		for c := 0; c < ch; c++ {
-			sample := int64(buf.Data[i*ch+c])
-			// 8-bit WAV PCM is unsigned, with 128 at silence.
-			if bitDepth == 8 {
-				sample -= 128
-			}
-			sum += sample
+	if format == wavFormatIEEEFloat {
+		if bitDepth != 32 {
+			return nil, fmt.Errorf("unsupported ieee float wav bit depth %d", bitDepth)
 		}
-		mono[i] = float32(sum) / float32(ch) / scale
+		for i := 0; i < frames; i++ {
+			var sum float32
+			for c := 0; c < ch; c++ {
+				sum += math.Float32frombits(uint32(buf.Data[i*ch+c]))
+			}
+			mono[i] = sum / float32(ch)
+		}
+	} else {
+		scale, scaleErr := wavFullScale(bitDepth)
+		if scaleErr != nil {
+			return nil, scaleErr
+		}
+		for i := 0; i < frames; i++ {
+			var sum int64
+			for c := 0; c < ch; c++ {
+				sample := int64(buf.Data[i*ch+c])
+				// 8-bit WAV PCM is unsigned, with 128 at silence.
+				if bitDepth == 8 {
+					sample -= 128
+				}
+				sum += sample
+			}
+			mono[i] = float32(sum) / float32(ch) / scale
+		}
 	}
 	const targetSR = 16000
 	if srcSR == targetSR {
 		return mono, nil
 	}
 	return resampleLinear(mono, srcSR, targetSR), nil
+}
+
+// wavFormatTag reads the fmt chunk when the decoder did not report a format tag.
+func wavFormatTag(f *os.File) (uint16, error) {
+	var hdr [12]byte
+	if _, err := f.ReadAt(hdr[:], 0); err != nil {
+		return 0, fmt.Errorf("read wav header: %w", err)
+	}
+	if string(hdr[0:4]) != "RIFF" || string(hdr[8:12]) != "WAVE" {
+		return 0, fmt.Errorf("wav header missing format tag")
+	}
+	off := int64(12)
+	var chunk [8]byte
+	for off < 1<<20 {
+		if _, err := f.ReadAt(chunk[:], off); err != nil {
+			return 0, fmt.Errorf("wav format tag not found: %w", err)
+		}
+		id := string(chunk[0:4])
+		size := int64(binary.LittleEndian.Uint32(chunk[4:8]))
+		if id == "fmt " {
+			if size < 2 {
+				return 0, fmt.Errorf("wav fmt chunk too small")
+			}
+			var tag [2]byte
+			if _, err := f.ReadAt(tag[:], off+8); err != nil {
+				return 0, fmt.Errorf("read wav format tag: %w", err)
+			}
+			return binary.LittleEndian.Uint16(tag[:]), nil
+		}
+		off += 8 + size
+		if size%2 == 1 {
+			off++
+		}
+	}
+	return 0, fmt.Errorf("wav format tag not found")
 }
 
 func wavFullScale(bitDepth int) (float32, error) {

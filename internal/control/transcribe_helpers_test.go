@@ -1,6 +1,7 @@
 package control
 
 import (
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -130,6 +131,7 @@ func TestReadWAV16kMonoResamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = f.Close() }()
 	enc := wav.NewEncoder(f, sr, 16, ch, 1)
 	if err := enc.Write(buf); err != nil {
 		t.Fatal(err)
@@ -224,6 +226,50 @@ func writePCMWav(t *testing.T, bitDepth, channels, sampleRate int, samples []int
 		SourceBitDepth: bitDepth,
 	}
 	enc := wav.NewEncoder(f, sampleRate, bitDepth, channels, 1)
+	if err := enc.Write(buf); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestReadWAV16kMonoIEEEFloat(t *testing.T) {
+	want := []float32{0.5, -0.25, 1.0}
+	path := writeFloatWav(t, 1, 16000, want)
+	got, err := readWAV16kMono(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len %d, want %d (%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if !nearFloat32(got[i], want[i]) {
+			t.Fatalf("sample %d = %g, want %g (all %v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+func writeFloatWav(t *testing.T, channels, sampleRate int, samples []float32) string {
+	t.Helper()
+	path := t.TempDir() + "/float.wav"
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	pcm := make([]int, len(samples))
+	for i, sample := range samples {
+		pcm[i] = int(int32(math.Float32bits(sample)))
+	}
+	buf := &audio.IntBuffer{
+		Data:           pcm,
+		Format:         &audio.Format{SampleRate: sampleRate, NumChannels: channels},
+		SourceBitDepth: 32,
+	}
+	enc := wav.NewEncoder(f, sampleRate, 32, channels, wavFormatIEEEFloat)
 	if err := enc.Write(buf); err != nil {
 		t.Fatal(err)
 	}
