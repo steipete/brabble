@@ -185,6 +185,7 @@ func (s *Server) handleSegment(ctx context.Context, seg asr.Segment) {
 	job := hook.Job{
 		Text:      text,
 		Timestamp: time.Now(),
+		Hook:      hk,
 	}
 	select {
 	case s.hookCh <- job:

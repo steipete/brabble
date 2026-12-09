@@ -107,7 +107,7 @@ func NewTestHookCmd(cfgPath *string) *cobra.Command {
 				return fmt.Errorf("hook command not configured")
 			}
 			r.SelectHook(hk)
-			job := hook.Job{Text: args[0], Timestamp: time.Now()}
+			job := hook.Job{Text: args[0], Timestamp: time.Now(), Hook: hk}
 			return r.Run(cmd.Context(), job)
 		},
 	}
