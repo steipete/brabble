@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Measure silence from daemon start until the first transcript, instead of from 1970. Thanks @SebTardif.
+
 ## [0.1.6] - 2026-11-15
 
 **Highlights:** Correct WAV transcription across PCM bit depths, honor wake aliases, report failed daemon startup, and fix GO-2026-6859 in release binaries.
