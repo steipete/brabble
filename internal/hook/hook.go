@@ -21,6 +21,8 @@ import (
 type Job struct {
 	Text      string
 	Timestamp time.Time
+	// Hook is the command chosen for this utterance.
+	Hook *config.HookConfig
 }
 
 // Runner executes hooks with cooldown and prefix handling.
@@ -58,7 +60,7 @@ func (r *Runner) ShouldRun() bool {
 
 // Run executes the configured command with text payload.
 func (r *Runner) Run(ctx context.Context, job Job) error {
-	hk := r.selectedHook()
+	hk := job.Hook
 	if hk == nil {
 		return fmt.Errorf("no hook selected")
 	}
@@ -130,15 +132,6 @@ func ParseArgs(raw string) ([]string, error) {
 		return []string{}, nil
 	}
 	return shlex.Split(raw)
-}
-
-func (r *Runner) selectedHook() *config.HookConfig {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.activeHook != nil {
-		return r.activeHook
-	}
-	return nil
 }
 
 func (r *Runner) state() (*config.HookConfig, time.Time) {

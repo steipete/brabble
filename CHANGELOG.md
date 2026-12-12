@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Decode 32-bit IEEE float WAV samples before downmixing and resampling. Thanks @SebTardif.
+- Keep each queued utterance bound to its selected hook instead of a later selection. Thanks @SebTardif.
+- Measure silence from daemon start until the first transcript, instead of from 1970. Thanks @SebTardif.
+
+### Changed
+- Update PortAudio bindings to keep callback handles out of Go pointer conversion and use Go 1.27.5 for builds while retaining the Go 1.27.0 minimum.
+
 ## [0.1.6] - 2026-11-15
 
 **Highlights:** Correct WAV transcription across PCM bit depths, honor wake aliases, report failed daemon startup, and fix GO-2026-6859 in release binaries.

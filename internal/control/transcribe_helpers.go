@@ -1,7 +1,9 @@
 package control
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
@@ -87,6 +89,9 @@ func resampleLinear(in []float32, srcSR, dstSR int) []float32 {
 	return out
 }
 
+// wavFormatIEEEFloat is the WAV format tag for IEEE float samples.
+const wavFormatIEEEFloat = 3
+
 func readWAV16kMono(path string) ([]float32, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -96,6 +101,10 @@ func readWAV16kMono(path string) ([]float32, error) {
 	dec := wav.NewDecoder(f)
 	if !dec.IsValidFile() {
 		return nil, fmt.Errorf("invalid WAV: %s", path)
+	}
+	format, err := wavSampleFormat(f, dec.WavAudioFormat)
+	if err != nil {
+		return nil, err
 	}
 	buf, err := dec.FullPCMBuffer()
 	if err != nil {
@@ -110,23 +119,36 @@ func readWAV16kMono(path string) ([]float32, error) {
 		return nil, fmt.Errorf("no channels in wav")
 	}
 	bitDepth := buf.SourceBitDepth
-	scale, err := wavFullScale(bitDepth)
-	if err != nil {
-		return nil, err
-	}
 	frames := len(buf.Data) / ch
 	mono := make([]float32, frames)
-	for i := 0; i < frames; i++ {
-		var sum int64
-		for c := 0; c < ch; c++ {
-			sample := int64(buf.Data[i*ch+c])
-			// 8-bit WAV PCM is unsigned, with 128 at silence.
-			if bitDepth == 8 {
-				sample -= 128
-			}
-			sum += sample
+	if format == wavFormatIEEEFloat {
+		if bitDepth != 32 {
+			return nil, fmt.Errorf("unsupported ieee float wav bit depth %d", bitDepth)
 		}
-		mono[i] = float32(sum) / float32(ch) / scale
+		for i := 0; i < frames; i++ {
+			var sum float32
+			for c := 0; c < ch; c++ {
+				sum += math.Float32frombits(uint32(buf.Data[i*ch+c]))
+			}
+			mono[i] = sum / float32(ch)
+		}
+	} else {
+		scale, scaleErr := wavFullScale(bitDepth)
+		if scaleErr != nil {
+			return nil, scaleErr
+		}
+		for i := 0; i < frames; i++ {
+			var sum int64
+			for c := 0; c < ch; c++ {
+				sample := int64(buf.Data[i*ch+c])
+				// 8-bit WAV PCM is unsigned, with 128 at silence.
+				if bitDepth == 8 {
+					sample -= 128
+				}
+				sum += sample
+			}
+			mono[i] = float32(sum) / float32(ch) / scale
+		}
 	}
 	const targetSR = 16000
 	if srcSR == targetSR {
@@ -141,5 +163,44 @@ func wavFullScale(bitDepth int) (float32, error) {
 		return float32(uint64(1) << uint(bitDepth-1)), nil
 	default:
 		return 0, fmt.Errorf("unsupported wav bit depth %d", bitDepth)
+	}
+}
+
+// The upstream decoder exposes the outer format tag, but not the extensible subtype.
+func wavSampleFormat(f *os.File, format uint16) (uint16, error) {
+	if format != 0xfffe {
+		if format != 1 && format != wavFormatIEEEFloat {
+			return 0, fmt.Errorf("unsupported wav format %d", format)
+		}
+		return format, nil
+	}
+	for offset := int64(12); ; {
+		var header [8]byte
+		if _, err := f.ReadAt(header[:], offset); err != nil {
+			return 0, fmt.Errorf("read extensible wav header: %w", err)
+		}
+		size := int64(binary.LittleEndian.Uint32(header[4:]))
+		if string(header[:4]) == "fmt " {
+			var data [40]byte
+			if size < int64(len(data)) {
+				return 0, fmt.Errorf("short extensible wav format")
+			}
+			if _, err := f.ReadAt(data[:], offset+8); err != nil {
+				return 0, err
+			}
+			extra := int64(binary.LittleEndian.Uint16(data[16:]))
+			if extra < 22 || extra > size-18 {
+				return 0, fmt.Errorf("invalid extensible wav format size")
+			}
+			if string(data[28:]) != "\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71" {
+				return 0, fmt.Errorf("unsupported extensible wav subtype")
+			}
+			subtype := binary.LittleEndian.Uint32(data[24:])
+			if subtype != 1 && subtype != wavFormatIEEEFloat {
+				return 0, fmt.Errorf("unsupported extensible wav subtype %d", subtype)
+			}
+			return uint16(subtype), nil
+		}
+		offset += 8 + size + size%2
 	}
 }

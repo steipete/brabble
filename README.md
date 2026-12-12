@@ -15,7 +15,7 @@ does not start microphone capture. Use `journalctl --user -u brabble.service` fo
 service output. Select/download a model before starting the service.
 
 ## Quick start
-- Requirements: Go 1.27.0+ (Go 1.27.4 is the preferred build toolchain), `brew install cmake portaudio pkg-config`, whisper.cpp headers/libs, and a whisper.cpp model.
+- Requirements: Go 1.27.0+ (Go 1.27.5 is the preferred build toolchain), `brew install cmake portaudio pkg-config`, whisper.cpp headers/libs, and a whisper.cpp model.
 - One-liner: `pnpm brabble setup && pnpm start` (downloads large-v3-turbo Q8_0, writes config, starts daemon).
 - Foreground run: `go run ./cmd/brabble serve` (mic + PortAudio required).
 
@@ -40,7 +40,7 @@ service output. Select/download a model before starting the service.
 - Transcribe without the daemon: `pnpm brabble transcribe samples/clip.wav`
 - Send through your hook (wake+min_chars enforced): `pnpm brabble transcribe samples/clip.wav --hook`
 - Ignore wake gating for a file: `pnpm brabble transcribe samples/clip.wav --hook --no-wake`
-- Input: any WAV; we downmix to mono and resample to 16 kHz internally.
+- Input: integer PCM WAV (8/16/24/32-bit) or 32-bit IEEE float WAV; we downmix to mono and resample to 16 kHz internally.
 
 ## Config (auto-created at `~/.config/brabble/config.toml`)
 ```toml
@@ -114,6 +114,7 @@ State & logs: `~/Library/Application Support/brabble/` (pid, socket, logs, trans
 ## Hook
 - Default hook: `../warelay send "<prefix><text>"`, prefix includes hostname.
 - Extra env: `BRABBLE_TEXT`, `BRABBLE_PREFIX` plus any `hook.env`; redaction toggle masks obvious emails/phones.
+- Each queued utterance keeps its selected hook.
 - Queue + timeout + cooldown prevent flooding; `test-hook` is the dry-run.
 
 ## Service (launchd)
