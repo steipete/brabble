@@ -23,7 +23,7 @@ func TestShouldRunCooldown(t *testing.T) {
 	if !r.ShouldRun() {
 		t.Fatalf("first call should run")
 	}
-	if err := r.Run(context.Background(), Job{Text: "test", Timestamp: time.Now()}); err != nil {
+	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test", Timestamp: time.Now()}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if r.ShouldRun() {
@@ -47,7 +47,7 @@ func TestRunUsesPrefixAndEnv(t *testing.T) {
 	r.SelectHook(&cfg.Hooks[0])
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := r.Run(ctx, Job{Text: "hello", Timestamp: time.Now()}); err != nil {
+	if err := r.Run(ctx, Job{Hook: &cfg.Hooks[0], Text: "hello", Timestamp: time.Now()}); err != nil {
 		t.Fatalf("run echo: %v", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestRunDoesNotLogEnvironmentValues(t *testing.T) {
 	r := NewRunner(cfg, &logging.Logger{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	r.SelectHook(&cfg.Hooks[0])
 
-	if err := r.Run(context.Background(), Job{Text: "test", Timestamp: time.Now()}); err != nil {
+	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test", Timestamp: time.Now()}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if bytes.Contains(logs.Bytes(), []byte("do-not-log-this")) {
