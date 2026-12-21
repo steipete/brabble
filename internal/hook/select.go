@@ -6,24 +6,10 @@ import (
 	"brabble/internal/config"
 )
 
-// hookMatches reports whether the lower‑cased text contains any of the
-// configured wake tokens or aliases for a hook entry.
-func hookMatches(lowerText string, hk *config.HookConfig) bool {
-	tokens := make([]string, 0, len(hk.Wake)+len(hk.Aliases))
-	for _, w := range hk.Wake {
-		w = strings.ToLower(strings.TrimSpace(w))
-		if w != "" {
-			tokens = append(tokens, w)
-		}
-	}
-	for _, a := range hk.Aliases {
-		a = strings.ToLower(strings.TrimSpace(a))
-		if a != "" {
-			tokens = append(tokens, a)
-		}
-	}
-	for _, t := range tokens {
-		if strings.Contains(lowerText, t) {
+func containsToken(lowerText string, tokens []string) bool {
+	for _, token := range tokens {
+		token = strings.ToLower(strings.TrimSpace(token))
+		if token != "" && strings.Contains(lowerText, token) {
 			return true
 		}
 	}
@@ -42,7 +28,7 @@ func SelectHookConfig(cfg *config.Config, text string) (*config.HookConfig, int)
 	lower := strings.ToLower(text)
 	for i := range hooks {
 		hk := &hooks[i]
-		if hookMatches(lower, hk) {
+		if containsToken(lower, hk.Wake) || containsToken(lower, hk.Aliases) {
 			return hk, i
 		}
 	}

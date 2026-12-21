@@ -15,40 +15,34 @@ func TestShouldRunCooldown(t *testing.T) {
 	cfg, _ := config.Default()
 	cfg.Hooks = []config.HookConfig{{
 		Command:     "/bin/echo",
-		CooldownSec: 0.5,
+		CooldownSec: 60,
 	}}
-	r := NewRunner(cfg, logging.NewTestLogger())
-	r.SelectHook(&cfg.Hooks[0])
+	r := NewRunner(logging.NewTestLogger())
 
-	if !r.ShouldRun() {
+	if !r.ShouldRun(&cfg.Hooks[0]) {
 		t.Fatalf("first call should run")
 	}
-	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test", Timestamp: time.Now()}); err != nil {
+	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if r.ShouldRun() {
+	if r.ShouldRun(&cfg.Hooks[0]) {
 		t.Fatalf("cooldown should block immediate subsequent run")
 	}
-	time.Sleep(time.Duration(cfg.Hook.CooldownSec*float64(time.Second)) + 20*time.Millisecond)
-	if !r.ShouldRun() {
+	r.lastRun = time.Now().Add(-time.Minute)
+	if !r.ShouldRun(&cfg.Hooks[0]) {
 		t.Fatalf("should run after cooldown")
 	}
 }
 
 func TestRunUsesPrefixAndEnv(t *testing.T) {
-	cfg, _ := config.Default()
-	cfg.Hooks = []config.HookConfig{{
-		Command: "/bin/echo",
-		Args:    []string{},
+	hk := config.HookConfig{
+		Command: "/bin/sh",
+		Args:    []string{"-c", `test "$1" = "pref:hello" && test "$BRABBLE_TEXT" = "hello" && test "$BRABBLE_PREFIX" = "pref:"`, "hook"},
 		Prefix:  "pref:",
-	}}
-
-	r := NewRunner(cfg, logging.NewTestLogger())
-	r.SelectHook(&cfg.Hooks[0])
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if err := r.Run(ctx, Job{Hook: &cfg.Hooks[0], Text: "hello", Timestamp: time.Now()}); err != nil {
-		t.Fatalf("run echo: %v", err)
+	}
+	r := NewRunner(logging.NewTestLogger())
+	if err := r.Run(t.Context(), Job{Hook: &hk, Text: "hello"}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -59,10 +53,9 @@ func TestRunDoesNotLogEnvironmentValues(t *testing.T) {
 		Command: "/usr/bin/true",
 		Env:     map[string]string{"BRABBLE_TEST_SECRET": "do-not-log-this"},
 	}}
-	r := NewRunner(cfg, &logging.Logger{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
-	r.SelectHook(&cfg.Hooks[0])
+	r := NewRunner(&logging.Logger{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 
-	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test", Timestamp: time.Now()}); err != nil {
+	if err := r.Run(context.Background(), Job{Hook: &cfg.Hooks[0], Text: "test"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if bytes.Contains(logs.Bytes(), []byte("do-not-log-this")) {

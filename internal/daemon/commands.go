@@ -151,12 +151,12 @@ func waitForDaemonReady(pidPath string, proc *os.Process, attempts int, interval
 		attempts = 1
 	}
 	for waited := 0; waited < attempts; waited++ {
-		if err := readyOrWaiting(pidPath, proc); err == nil || !errors.Is(err, errDaemonNotReady) {
+		if err := readyOrWaiting(pidPath, proc); !errors.Is(err, errDaemonNotReady) {
 			return err
 		}
 		time.Sleep(interval)
 	}
-	if err := readyOrWaiting(pidPath, proc); err == nil || !errors.Is(err, errDaemonNotReady) {
+	if err := readyOrWaiting(pidPath, proc); !errors.Is(err, errDaemonNotReady) {
 		return err
 	}
 	return fmt.Errorf("brabble did not write pid file %s (pid %d still running); brabble stop and status cannot see it, so stop pid %d before retrying", pidPath, proc.Pid, proc.Pid)
@@ -168,7 +168,7 @@ func readyOrWaiting(pidPath string, proc *os.Process) error {
 	if err := exitedChild(proc); err != nil {
 		return err
 	}
-	if _, err := os.Stat(pidPath); err != nil {
+	if pid, err := readPID(pidPath); err != nil || pid != proc.Pid {
 		return errDaemonNotReady
 	}
 	return exitedChild(proc)

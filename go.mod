@@ -5,10 +5,9 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/ggerganov/whisper.cpp/bindings/go v0.0.0-20260831035357-eacbd8234c66
+	github.com/ggerganov/whisper.cpp/bindings/go v0.0.0-20261211114348-c331e9ca30b5
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
-	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
 	github.com/gordonklaus/portaudio v0.0.0-20261121085658-afc58c9e4446
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083
 	github.com/pelletier/go-toml/v2 v2.4.3
@@ -21,4 +20,5 @@ require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 )

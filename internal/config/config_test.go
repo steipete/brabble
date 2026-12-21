@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"testing"
 )
 
@@ -10,7 +9,6 @@ func TestEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default: %v", err)
 	}
-	cfg.Paths.ConfigPath = "/tmp/config" // avoid creation
 
 	t.Setenv("BRABBLE_WAKE_ENABLED", "0")
 	t.Setenv("BRABBLE_METRICS_ADDR", "1.2.3.4:9999")
@@ -51,9 +49,6 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	if loaded.Hook.Command != "/bin/echo" {
 		t.Fatalf("expected hook command to persist")
 	}
-
-	// cleanup to avoid residue
-	_ = os.Remove(path)
 }
 
 func TestEffectiveHooksFallsBackToSingleHook(t *testing.T) {
@@ -86,5 +81,37 @@ func TestRedactPIIOverrideAppliesToAllHooks(t *testing.T) {
 
 	if !cfg.Hook.RedactPII || !cfg.Hooks[0].RedactPII || !cfg.Hooks[1].RedactPII {
 		t.Fatal("redaction override did not apply to every hook")
+	}
+}
+
+func TestFirstLoadUsesEnvWithoutSavingIt(t *testing.T) {
+	path := t.TempDir() + "/config.toml"
+	t.Setenv("BRABBLE_WAKE_ENABLED", "0")
+	t.Setenv("BRABBLE_REDACT_PII", "1")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Wake.Enabled || !cfg.Hook.RedactPII {
+		t.Fatal("ignored overrides on first load")
+	}
+	t.Setenv("BRABBLE_WAKE_ENABLED", "")
+	t.Setenv("BRABBLE_REDACT_PII", "")
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Wake.Enabled || cfg.Hook.RedactPII {
+		t.Fatal("saved environment overrides to disk")
+	}
+}
+
+func TestDefaultInputDevice(t *testing.T) {
+	cfg, err := Load(t.TempDir() + "/config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Audio.DeviceIndex != -1 {
+		t.Fatalf("default pins device %d", cfg.Audio.DeviceIndex)
 	}
 }

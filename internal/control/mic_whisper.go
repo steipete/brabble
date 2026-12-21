@@ -86,7 +86,7 @@ func newMicSetCmd(cfgPath *string) *cobra.Command {
 		Short: "Set microphone by name or --index",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(*cfgPath)
+			cfg, err := config.LoadFile(*cfgPath)
 			if err != nil {
 				return err
 			}

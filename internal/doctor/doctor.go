@@ -35,7 +35,7 @@ func Run(cfg *config.Config) []Result {
 		}
 	}
 	results = append(results, checkPortAudioPkgConfig())
-	results = append(results, checkPortAudio(false))
+	results = append(results, checkPortAudio())
 	return results
 }
 

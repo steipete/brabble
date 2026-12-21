@@ -151,3 +151,18 @@ func waitUntilChildGone(t *testing.T, pid int) {
 	}
 	t.Fatalf("child %d did not exit", pid)
 }
+
+func TestReadyRejectsStalePID(t *testing.T) {
+	cmd := exec.Command("/bin/sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopCmd(cmd) })
+	path := t.TempDir() + "/brabble.pid"
+	if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForDaemonReady(path, cmd.Process, 1, time.Millisecond); err == nil {
+		t.Fatal("stale pid file accepted as child readiness")
+	}
+}

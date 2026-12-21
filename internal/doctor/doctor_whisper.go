@@ -6,7 +6,7 @@ import (
 	"github.com/gordonklaus/portaudio"
 )
 
-func checkPortAudio(_ bool) Result {
+func checkPortAudio() Result {
 	if err := portaudio.Initialize(); err != nil {
 		return Result{Name: "portaudio", Pass: false, Detail: fmt.Sprintf("init failed: %v (install with: brew install portaudio)", err)}
 	}

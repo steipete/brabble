@@ -18,6 +18,12 @@ import (
 	vad "github.com/maxhawkins/go-webrtcvad"
 )
 
+// Segment contains a partial or final transcript.
+type Segment struct {
+	Text    string
+	Partial bool
+}
+
 // whisperRecognizer captures audio, runs VAD, then transcribes with whisper.cpp.
 type whisperRecognizer struct {
 	cfg    *config.Config
@@ -31,7 +37,8 @@ type segmentChunk struct {
 	partial bool
 }
 
-func newWhisperRecognizer(cfg *config.Config, logger *logging.Logger) (Recognizer, error) {
+// NewRecognizer initializes the microphone, voice detector and Whisper model.
+func NewRecognizer(cfg *config.Config, logger *logging.Logger) (*whisperRecognizer, error) {
 	if cfg.Audio.Channels != 1 {
 		return nil, fmt.Errorf("only mono input supported; set audio.channels = 1")
 	}
@@ -269,21 +276,16 @@ func (r *whisperRecognizer) transcribeWorker(ctx context.Context, segs <-chan se
 			if len(data.pcm) == 0 {
 				continue
 			}
-			text, err := r.transcribe(ctx, data.pcm)
+			text, err := r.transcribe(data.pcm)
 			if err != nil {
 				r.logger.Errorf("transcribe: %v", err)
 				continue
 			}
-			if strings.TrimSpace(text) == "" {
+			text = strings.TrimSpace(text)
+			if text == "" {
 				continue
 			}
-			seg := Segment{
-				Text:       strings.TrimSpace(text),
-				Start:      time.Now(), // approximate; audio timestamps not tracked
-				End:        time.Now(),
-				Confidence: 0.0,
-				Partial:    data.partial,
-			}
+			seg := Segment{Text: text, Partial: data.partial}
 			select {
 			case out <- seg:
 			case <-ctx.Done():
@@ -293,7 +295,7 @@ func (r *whisperRecognizer) transcribeWorker(ctx context.Context, segs <-chan se
 	}
 }
 
-func (r *whisperRecognizer) transcribe(ctx context.Context, pcm []int16) (string, error) {
+func (r *whisperRecognizer) transcribe(pcm []int16) (string, error) {
 	samples := make([]float32, len(pcm))
 	for i, s := range pcm {
 		samples[i] = float32(s) / 32768.0

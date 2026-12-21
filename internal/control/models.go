@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"brabble/internal/config"
@@ -12,13 +12,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// simple registry of known ggml models.
-var modelRegistry = map[string]string{
-	"ggml-small-q5_1.bin":          "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
-	"ggml-medium-q5_1.bin":         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_1.bin",
-	"ggml-large-v3-q5_0.bin":       "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin",
-	"ggml-large-v3-turbo-q8_0.bin": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin",
-	"ggml-large-v3-turbo.bin":      "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+const modelURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
+
+var modelRegistry = []string{
+	"ggml-large-v3-q5_0.bin",
+	config.DefaultModel,
+	"ggml-large-v3-turbo.bin",
+	"ggml-medium-q5_1.bin",
+	"ggml-small-q5_1.bin",
 }
 
 // modelDir returns the models directory from config state dir.
@@ -58,12 +59,7 @@ func newModelsListCmd(cfgPath *string) *cobra.Command {
 					local[e.Name()] = true
 				}
 			}
-			names := make([]string, 0, len(modelRegistry))
-			for n := range modelRegistry {
-				names = append(names, n)
-			}
-			sort.Strings(names)
-			for _, n := range names {
+			for _, n := range modelRegistry {
 				avail := ""
 				if local[n] {
 					avail = "(downloaded)"
@@ -86,13 +82,12 @@ func newModelsDownloadCmd(cfgPath *string) *cobra.Command {
 				return err
 			}
 			name := args[0]
-			url, ok := modelRegistry[name]
-			if !ok {
+			if !slices.Contains(modelRegistry, name) {
 				return fmt.Errorf("unknown model %q; run models list", name)
 			}
 			dest := filepath.Join(modelDir(cfg), name)
 			fmt.Printf("downloading %s -> %s\n", name, dest)
-			return downloadFile(cmd.Context(), url, dest)
+			return downloadFile(cmd.Context(), modelURL+name, dest)
 		},
 	}
 }
@@ -103,7 +98,7 @@ func newModelsSetCmd(cfgPath *string) *cobra.Command {
 		Short: "Set asr.model_path in config",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load(*cfgPath)
+			cfg, err := config.LoadFile(*cfgPath)
 			if err != nil {
 				return err
 			}

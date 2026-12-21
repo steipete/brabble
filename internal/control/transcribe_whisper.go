@@ -3,7 +3,6 @@ package control
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"brabble/internal/config"
 	"brabble/internal/hook"
@@ -37,7 +36,7 @@ func NewTranscribeCmd(cfgPath *string) *cobra.Command {
 				return err
 			}
 
-			txt, err := runWhisperOnce(cfg, logger, samples)
+			txt, err := runWhisperOnce(cfg, samples)
 			if err != nil {
 				return err
 			}
@@ -50,7 +49,7 @@ func NewTranscribeCmd(cfgPath *string) *cobra.Command {
 			}
 
 			// Apply wake/min_chars gating like daemon.
-			txt, err = gateWakeText(txt, cfg.Wake.Word, cfg.Wake.Aliases, cfg.Wake.Enabled, noWake)
+			txt, err = hook.GateWakeText(txt, cfg.Wake.Word, cfg.Wake.Aliases, cfg.Wake.Enabled && !noWake)
 			if err != nil {
 				return err
 			}
@@ -62,12 +61,7 @@ func NewTranscribeCmd(cfgPath *string) *cobra.Command {
 				return fmt.Errorf("skipped: len(text)=%d < min_chars=%d", len(txt), hk.MinChars)
 			}
 
-			r := hook.NewRunner(cfg, logger)
-			r.SelectHook(hk)
-			if !r.ShouldRun() {
-				return fmt.Errorf("hook on cooldown")
-			}
-			return r.Run(cmd.Context(), hook.Job{Text: txt, Timestamp: time.Now(), Hook: hk})
+			return hook.NewRunner(logger).Run(cmd.Context(), hook.Job{Text: txt, Hook: hk})
 		},
 	}
 	cmd.Flags().Bool("hook", false, "also send through configured hook")
@@ -75,7 +69,7 @@ func NewTranscribeCmd(cfgPath *string) *cobra.Command {
 	return cmd
 }
 
-func runWhisperOnce(cfg *config.Config, logger *logging.Logger, samples []float32) (string, error) {
+func runWhisperOnce(cfg *config.Config, samples []float32) (string, error) {
 	model, err := whisper.New(cfg.ASR.ModelPath)
 	if err != nil {
 		return "", err

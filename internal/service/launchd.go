@@ -62,11 +62,10 @@ func WritePlist(params LaunchdParams) (path string, err error) {
 	if err := os.MkdirAll(filepath.Dir(params.Config), 0o755); err != nil {
 		return "", err
 	}
-	plistDir := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents")
-	if err := os.MkdirAll(plistDir, 0o755); err != nil {
+	path = LaunchdPath(params.Label)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	path = filepath.Join(plistDir, fmt.Sprintf("%s.plist", params.Label))
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err

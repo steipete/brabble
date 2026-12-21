@@ -1,6 +1,6 @@
-# 🎙️ Brabble — Open hailing frequencies… and run the command.
+# Brabble
 
-Always-on, local-only voice daemon for macOS and Linux. Hears your wake word (“clawd” by default), transcribes with whisper.cpp, then fires a configurable hook (user-defined, e.g., warelay heartbeat). Written in Go; ships with a daemon lifecycle, status socket, and launchd helper.
+Brabble listens for a wake word on macOS and Linux, transcribes speech locally with whisper.cpp, and runs a command you configure. Audio stays on the machine. The command receives the transcript and controls what happens to it.
 
 ## Linux / Omarchy
 
@@ -16,8 +16,9 @@ service output. Select/download a model before starting the service.
 
 ## Quick start
 - Requirements: Go 1.27.0+ (Go 1.27.5 is the preferred build toolchain), `brew install cmake portaudio pkg-config`, whisper.cpp headers/libs, and a whisper.cpp model.
-- One-liner: `pnpm brabble setup && pnpm start` (downloads large-v3-turbo Q8_0, writes config, starts daemon).
-- Foreground run: `go run ./cmd/brabble serve` (mic + PortAudio required).
+- Build with `make build` after installing the [native dependencies](#development--testing). Run `bin/brabble setup` to download the default model and create the config.
+- Set `hook.command` in the config or add a `[[hooks]]` entry. Check your settings with `bin/brabble doctor`, then run `bin/brabble start`.
+- Foreground run: `bin/brabble serve` (mic + PortAudio required).
 
 ## CLI surface
 - `start | stop | restart` — daemon lifecycle (PID + UNIX socket).
@@ -25,7 +26,7 @@ service output. Select/download a model before starting the service.
 - `mic list|set [--index N]` — enumerate or select microphone (aliases: `mics`, `microphone`).
 - `models list|download|set` — manage whisper.cpp models under `~/Library/Application Support/brabble/models`.
 - `setup` — download default model and update config; `doctor` — check deps/model/hook/portaudio.
-- `test-hook "text"` — invoke hook manually; `health` — ping daemon; `service install|uninstall|status` — launchd helper (prints kickstart/bootout commands).
+- `test-hook "text"` — invoke hook manually; `health` — ping daemon; `service install|uninstall|status` — manage a launchd or systemd user service.
 - `transcribe <wav>` — run whisper on a WAV file; add `--hook` to send it through your configured hook (respects wake/min_chars unless `--no-wake`).
 - Hidden internal: `serve` runs the foreground daemon (used by `start`, launchd, and systemd). Runtime flags on `start` preserve the inherited environment, including `HOME` and `PATH`.
 - `--metrics-addr` enables Prometheus text endpoint; `--no-wake` bypasses wake word.
@@ -61,7 +62,7 @@ max_segment_ms = 10000
 partial_flush_ms = 4000  # emit partial segments (not sent to hook)
 
 [asr]
- model_path = "~/Library/Application Support/brabble/models/ggml-large-v3-turbo-q8_0.bin"
+# setup writes the absolute model_path here
 language = "auto"
 compute_type = "q5_1"
 device = "auto"       # auto/metal/cpu
@@ -73,7 +74,7 @@ aliases = ["claude"]
 sensitivity = 0.6
 
 [hook]
-command = ""                       # REQUIRED: set to your warelay binary path
+command = ""                       # set to your executable path
 args = []                          # e.g., ["heartbeat", "--message"]
 prefix = "Voice brabble from ${hostname}: "
 cooldown_sec = 1
@@ -99,7 +100,7 @@ addr = "127.0.0.1:9317"
 [transcripts]
 enabled = true
 ```
-State & logs: `~/Library/Application Support/brabble/` (pid, socket, logs, transcripts, models).
+State, logs and models live under `~/Library/Application Support/brabble/` on macOS and `~/.local/state/brabble/` on Linux. A fresh config follows the system input device. An explicit `device_index`, including 0, takes precedence over the name.
 
 ## Models
 - Registry: `ggml-small-q5_1.bin`, `ggml-medium-q5_1.bin`, `ggml-large-v3-q5_0.bin`, `ggml-large-v3-turbo-q8_0.bin` (default), and `ggml-large-v3-turbo.bin`.
@@ -109,13 +110,25 @@ State & logs: `~/Library/Application Support/brabble/` (pid, socket, logs, trans
 ## Audio & wake
 - PortAudio capture → WebRTC VAD → partial segments every `partial_flush_ms` (suppressed from hook) → final segment; retries device open on failure.
 - Wake word (case-insensitive) is stripped before dispatch; disable with `--no-wake` or `BRABBLE_WAKE_ENABLED=0`. If wake word is “clawd”, “Claude” is also accepted.
-- Partial transcripts are logged with `Partial=true` and skipped by the hook; full segments respect `hook.min_chars` and cooldown.
+- Partial transcripts are logged with `Partial=true` and skipped by the hook. Full segments respect `hook.min_chars` and cooldown.
 
 ## Hook
-- Default hook: `../warelay send "<prefix><text>"`, prefix includes hostname.
+- Set `hook.command` to an executable and `hook.args` to its argument list. Brabble appends the prefixed text as a single argument. There is no default command.
+- For multiple commands, use an array of tables. If the generated file contains `hooks = []`, remove that line before adding entries. The first matching entry wins, with the first entry as fallback. The global wake check runs first.
+
+```toml
+[[hooks]]
+wake = ["clawd", "claude"]
+command = "/bin/echo"
+prefix = "Voice brabble from ${hostname}: "
+min_chars = 16
+cooldown_sec = 1
+timeout_sec = 5
+```
+
 - Extra env: `BRABBLE_TEXT`, `BRABBLE_PREFIX` plus any `hook.env`; redaction toggle masks obvious emails/phones.
 - Each queued utterance keeps its selected hook.
-- Queue + timeout + cooldown prevent flooding; `test-hook` is the dry-run.
+- The queue, timeout and cooldown limit invocations. `test-hook` executes the command with your sample text.
 
 ## Service (launchd)
 - `brabble service install --env KEY=VAL` writes `~/Library/LaunchAgents/com.brabble.agent.plist` and prints:
@@ -125,10 +138,9 @@ State & logs: `~/Library/Application Support/brabble/` (pid, socket, logs, trans
 - `service status` reports whether the plist exists; `service uninstall` removes the plist file.
 
 ## Env overrides
-`BRABBLE_WAKE_ENABLED`, `BRABBLE_METRICS_ADDR`, `BRABBLE_LOG_LEVEL`, `BRABBLE_LOG_FORMAT`, `BRABBLE_TRANSCRIPTS_ENABLED`, `BRABBLE_REDACT_PII` (1/0).
+Overrides apply on the first run too. Editing the model or microphone through the CLI keeps these overrides out of the saved config.
 
-## Notes on VAD options
-- WebRTC VAD ships by default. Silero VAD (onnxruntime) remains an optional future path; onnxruntime is the runtime library for ONNX models and would be pulled in only if we add Silero.
+`BRABBLE_WAKE_ENABLED`, `BRABBLE_METRICS_ADDR`, `BRABBLE_LOG_LEVEL`, `BRABBLE_LOG_FORMAT`, `BRABBLE_TRANSCRIPTS_ENABLED`, `BRABBLE_REDACT_PII` (1/0).
 
 ## Development / testing
 - Go style: gofmt tabs (default). `golangci-lint` config lives at `.golangci.yml`.
@@ -156,18 +168,3 @@ State & logs: `~/Library/Application Support/brabble/` (pid, socket, logs, trans
 - Release CI uses the `xcode-27` Apple Silicon runner with an explicit macOS 14 deployment target. Pull requests and main-branch pushes build unsigned snapshot archives and verify their deployment targets. To verify merged main manually, dispatch `release.yml` with `dry_run: true` and the current release tag; dry runs build the selected branch without publishing or checking out the tag.
 - Apple Silicon (`arm64`) release archives include the binding-matched whisper.cpp runtime libraries under `lib/`; keep that directory beside the `brabble` binary. Intel Macs currently build from source using the requirements above.
 - Install the remaining system runtime dependency with `brew install portaudio`.
-
-🎙️ Brabble. Make it say.
-[hooks]
-# Optional per-wake hooks. First matching entry wins.
-# [[hooks]]
-# wake    = ["clawd", "claude"]
-# aliases = ["clawd"]
-# command = "/path/to/warelay"
-# args    = ["heartbeat", "--message"]
-# prefix  = "Voice brabble from ${hostname}: "
-# min_chars = 16
-# cooldown_sec = 1
-# timeout_sec = 5
-# queue_size = 16
-# redact_pii = false

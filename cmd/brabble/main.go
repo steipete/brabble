@@ -23,24 +23,6 @@ func run() error {
 	root := &cobra.Command{
 		Use:   "brabble",
 		Short: "Brabble — local wake-word voice hook daemon",
-		Long: `Brabble listens on your mic, waits for a wake word ("clawd"), transcribes locally with whisper.cpp,
-and fires a configurable hook (default: ../warelay send "Voice brabble from ${hostname}: <text>").
-
-Key commands:
-  start|stop|restart        Daemon lifecycle
-  status [--json]           Uptime + last transcripts
-  mic list|set              Select microphone (alias: microphone, mics)
-  doctor|setup              Check deps / download default model
-  models list|download|set  Manage whisper.cpp models
-  service install|uninstall|status   launchd helper (macOS)
-  health|tail-log|test-hook Liveness, log tail, manual hook
-
-Notable flags/env:
-  --metrics-addr <addr>     Enable /metrics (Prometheus text)
-  --no-wake                 Disable wake word requirement
-  Env overrides: BRABBLE_WAKE_ENABLED, BRABBLE_METRICS_ADDR,
-                 BRABBLE_LOG_LEVEL/FORMAT, BRABBLE_TRANSCRIPTS_ENABLED,
-                 BRABBLE_REDACT_PII`,
 		Example: `  brabble start --metrics-addr 127.0.0.1:9317
   brabble mic list
   brabble mic set --index 1
@@ -77,10 +59,7 @@ Notable flags/env:
 
 	applyColorHelp(root)
 
-	if err := root.Execute(); err != nil {
-		return err
-	}
-	return nil
+	return root.Execute()
 }
 
 func applyColorHelp(root *cobra.Command) {

@@ -3,10 +3,8 @@ package control
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"strings"
-	"time"
 
 	"brabble/internal/config"
 	"brabble/internal/doctor"
@@ -26,17 +24,8 @@ func NewStatusCmd(cfgPath *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			conn, err := net.Dial("unix", cfg.Paths.SocketPath)
-			if err != nil {
-				return fmt.Errorf("cannot connect to daemon: %w", err)
-			}
-			defer func() { _ = conn.Close() }()
-			req := Request{Op: "status"}
-			if err := json.NewEncoder(conn).Encode(req); err != nil {
-				return err
-			}
 			var status Status
-			if err := json.NewDecoder(conn).Decode(&status); err != nil {
+			if err := queryDaemon(cfg.Paths.SocketPath, "status", &status); err != nil {
 				return err
 			}
 			jsonOut, _ := cmd.Flags().GetBool("json")
@@ -101,14 +90,11 @@ func NewTestHookCmd(cfgPath *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			r := hook.NewRunner(cfg, logger)
 			hk, _ := hook.SelectHookConfig(cfg, args[0])
 			if hk == nil {
 				return fmt.Errorf("hook command not configured")
 			}
-			r.SelectHook(hk)
-			job := hook.Job{Text: args[0], Timestamp: time.Now(), Hook: hk}
-			return r.Run(cmd.Context(), job)
+			return hook.NewRunner(logger).Run(cmd.Context(), hook.Job{Text: args[0], Hook: hk})
 		},
 	}
 }
@@ -123,20 +109,23 @@ func NewDoctorCmd(cfgPath *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			results := doctor.Run(cfg)
-			exitCode := 0
-			for _, r := range results {
-				status := "ok"
-				if !r.Pass {
-					status = "fail"
-					exitCode = 1
-				}
-				fmt.Printf("%-12s %-4s %s\n", r.Name, status, r.Detail)
-			}
-			if exitCode != 0 {
+			if !printChecks(cfg) {
 				return fmt.Errorf("doctor found issues")
 			}
 			return nil
 		},
 	}
+}
+
+func printChecks(cfg *config.Config) bool {
+	ok := true
+	for _, r := range doctor.Run(cfg) {
+		status := "ok"
+		if !r.Pass {
+			status = "fail"
+			ok = false
+		}
+		fmt.Printf("%-12s %-4s %s\n", r.Name, status, r.Detail)
+	}
+	return ok
 }
