@@ -3,14 +3,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.7] - 2026-12-21
+
+**Highlights:** Brabble now uses the system microphone on first launch, keeps queued speech with the right hook, decodes 32-bit float WAV files correctly, and includes the Go 1.27.5 security fixes.
 
 ### Fixed
-- Apply environment overrides on first launch and keep them out of microphone and model configuration edits.
 - Follow the system input device by default while preserving explicit microphone indices, including zero.
-- Wait for the new daemon’s PID before reporting startup success when an old PID file remains.
-- Decode 32-bit IEEE float WAV samples before downmixing and resampling. Thanks @SebTardif.
 - Keep each queued utterance bound to its selected hook instead of a later selection. Thanks @SebTardif.
+- Decode 32-bit IEEE float WAV samples before downmixing and resampling. Thanks @SebTardif.
+- Apply environment overrides on first launch and keep them out of microphone and model configuration edits.
+- Wait for the new daemon’s PID before reporting startup success when an old PID file remains.
 - Measure silence from daemon start until the first transcript, instead of from 1970. Thanks @SebTardif.
 
 ### Changed
@@ -91,7 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Doctor checks deps/model/portaudio; service command writes launchd plist with env; health check.
 - Rich, colored Go help output with examples; pnpm scripts for build/run.
 
-[Unreleased]: https://github.com/steipete/brabble/compare/v0.1.6...HEAD
+[0.1.7]: https://github.com/steipete/brabble/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/steipete/brabble/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/steipete/brabble/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/steipete/brabble/compare/v0.1.3...v0.1.4
