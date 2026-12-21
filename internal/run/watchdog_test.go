@@ -2,7 +2,6 @@ package run
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"strings"
 	"testing"
@@ -33,7 +32,7 @@ func TestWatchdogClockFollowsStartThenTranscript(t *testing.T) {
 	}
 
 	buf.Reset()
-	srv.handleSegment(context.Background(), asr.Segment{Text: "hello from the proof"})
+	srv.handleSegment(asr.Segment{Text: "hello from the proof"})
 	if srv.lastHeard.Load() == 0 {
 		t.Fatal("transcript did not set last heard")
 	}

@@ -23,23 +23,14 @@ func TestSelectHookConfigMatchesWakeTokens(t *testing.T) {
 		{Wake: []string{"clawd", "claude", "cloud"}, Command: "/bin/echo"},
 	}
 
-	if hk, _ := hook.SelectHookConfig(cfg, "Claude can you hear me"); hk == nil {
+	if hk, _ := hook.SelectHookConfig(cfg, "Claude can you hear me"); hk != &cfg.Hooks[1] {
 		t.Fatalf("expected hook match for Claude")
 	}
-	if hk, _ := hook.SelectHookConfig(cfg, "hello alpha"); hk == nil {
+	if hk, _ := hook.SelectHookConfig(cfg, "hello alpha"); hk != &cfg.Hooks[0] {
 		t.Fatalf("expected hook match for alpha")
 	}
 	if hk, _ := hook.SelectHookConfig(cfg, "no wake here"); hk != &cfg.Hooks[0] {
 		t.Fatalf("expected fallback to first hook")
-	}
-}
-
-func TestWakeMatchesAliases(t *testing.T) {
-	if !wakeMatches("hi Claude", "clawd", []string{"claude", "cloud"}) {
-		t.Fatalf("expected alias match")
-	}
-	if wakeMatches("hi there", "clawd", []string{"claude"}) {
-		t.Fatalf("expected no match")
 	}
 }
 

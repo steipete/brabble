@@ -3,59 +3,48 @@ package hook
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"brabble/internal/config"
 	"brabble/internal/logging"
-
-	"github.com/google/shlex"
 )
 
 // Job represents a hook invocation request.
 type Job struct {
-	Text      string
-	Timestamp time.Time
+	Text string
 	// Hook is the command chosen for this utterance.
 	Hook *config.HookConfig
 }
 
 // Runner executes hooks with cooldown and prefix handling.
 type Runner struct {
-	cfg      *config.Config
 	logger   *logging.Logger
 	lastRun  time.Time
 	mu       sync.Mutex
 	hostname string
-
-	activeHook *config.HookConfig
 }
 
 // NewRunner constructs a hook runner with hostname cached.
-func NewRunner(cfg *config.Config, logger *logging.Logger) *Runner {
+func NewRunner(logger *logging.Logger) *Runner {
 	host, _ := os.Hostname()
 	return &Runner{
-		cfg:      cfg,
 		logger:   logger,
 		hostname: host,
 	}
 }
 
 // ShouldRun returns whether cooldown allows a new hook.
-func (r *Runner) ShouldRun() bool {
-	hk, last := r.state()
-	if hk == nil {
-		return false
-	}
-	if hk.CooldownSec <= 0 {
-		return true
-	}
-	return time.Since(last).Seconds() >= hk.CooldownSec
+func (r *Runner) ShouldRun(hk *config.HookConfig) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return hk.CooldownSec <= 0 || time.Since(r.lastRun).Seconds() >= hk.CooldownSec
 }
 
 // Run executes the configured command with text payload.
@@ -92,16 +81,11 @@ func (r *Runner) Run(ctx context.Context, job Job) error {
 	cmd.Env = append(cmd.Env, fmt.Sprintf("BRABBLE_TEXT=%s", text))
 	cmd.Env = append(cmd.Env, fmt.Sprintf("BRABBLE_PREFIX=%s", prefix))
 
-	envKeys := make([]string, 0, len(hk.Env))
-	for key := range hk.Env {
-		envKeys = append(envKeys, key)
-	}
-	sort.Strings(envKeys)
 	r.logger.Info("hook exec",
 		"cmd", cmdStr,
 		"args", args,
 		"timeout_sec", hk.TimeoutSec,
-		"env_keys", envKeys,
+		"env_keys", slices.Sorted(maps.Keys(hk.Env)),
 		"redact_pii", hk.RedactPII,
 	)
 
@@ -117,27 +101,6 @@ func (r *Runner) Run(ctx context.Context, job Job) error {
 	r.lastRun = time.Now()
 	r.mu.Unlock()
 	return nil
-}
-
-// SelectHook sets the active hook (used by server dispatcher).
-func (r *Runner) SelectHook(hk *config.HookConfig) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.activeHook = hk
-}
-
-// ParseArgs allows Hook.Args to be configured as a single string.
-func ParseArgs(raw string) ([]string, error) {
-	if strings.TrimSpace(raw) == "" {
-		return []string{}, nil
-	}
-	return shlex.Split(raw)
-}
-
-func (r *Runner) state() (*config.HookConfig, time.Time) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.activeHook, r.lastRun
 }
 
 var (

@@ -20,17 +20,8 @@ func NewHealthCmd(cfgPath *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			conn, err := net.Dial("unix", cfg.Paths.SocketPath)
-			if err != nil {
-				return fmt.Errorf("cannot connect to daemon: %w", err)
-			}
-			defer func() { _ = conn.Close() }()
-			req := Request{Op: "health"}
-			if err := json.NewEncoder(conn).Encode(req); err != nil {
-				return err
-			}
 			var resp SimpleResponse
-			if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+			if err := queryDaemon(cfg.Paths.SocketPath, "health", &resp); err != nil {
 				return err
 			}
 			if !resp.OK {
@@ -40,4 +31,16 @@ func NewHealthCmd(cfgPath *string) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func queryDaemon(path, op string, response any) error {
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		return fmt.Errorf("cannot connect to daemon: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := json.NewEncoder(conn).Encode(Request{Op: op}); err != nil {
+		return err
+	}
+	return json.NewDecoder(conn).Decode(response)
 }

@@ -44,7 +44,6 @@ func Serve(cfg *config.Config, logger *logging.Logger) error {
 	if err := config.MustStatePaths(cfg); err != nil {
 		return err
 	}
-	// Write pid file.
 	if err := os.WriteFile(cfg.Paths.PidPath, []byte(fmt.Sprintf("%d", os.Getpid())), 0o600); err != nil {
 		return err
 	}
@@ -53,7 +52,6 @@ func Serve(cfg *config.Config, logger *logging.Logger) error {
 			logger.Warnf("remove pid file: %v", err)
 		}
 	}()
-	// Ensure socket removed
 	if err := os.Remove(cfg.Paths.SocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logger.Debugf("remove stale socket: %v", err)
 	}
@@ -61,34 +59,27 @@ func Serve(cfg *config.Config, logger *logging.Logger) error {
 	srv := &Server{
 		cfg:         cfg,
 		logger:      logger,
-		hook:        hook.NewRunner(cfg, logger),
+		hook:        hook.NewRunner(logger),
 		startedAt:   time.Now(),
 		transcripts: make([]control.Transcript, 0, cfg.UI.StatusTail),
-		hookCh:      make(chan hook.Job, max(1, hookQueueSize(cfg))),
+		hookCh:      make(chan hook.Job, hookQueueSize(cfg)),
 	}
-	srv.metrics.reset()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Control socket
-	srv.goWorker(func() { srv.controlLoop(ctx) })
+	srv.wg.Go(func() { srv.controlLoop(ctx) })
 
-	// Hook worker
-	srv.goWorker(func() { srv.hookWorker(ctx) })
+	srv.wg.Go(func() { srv.hookWorker(ctx) })
 
-	// Metrics server
 	if cfg.Metrics.Enabled {
-		srv.goWorker(func() { srv.metricsServe(ctx.Done(), cfg.Metrics.Addr, logger) })
+		srv.wg.Go(func() { srv.metricsServe(ctx.Done(), cfg.Metrics.Addr) })
 	}
 
-	// Watchdog
-	srv.goWorker(func() { srv.watchdog(ctx.Done()) })
+	srv.wg.Go(func() { srv.watchdog(ctx.Done()) })
 
-	// Audio/ASR loop
-	srv.goWorker(func() { srv.asrLoop(ctx) })
+	srv.wg.Go(func() { srv.asrLoop(ctx) })
 
-	// Handle signals
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(sigCh)
@@ -101,14 +92,6 @@ func Serve(cfg *config.Config, logger *logging.Logger) error {
 	// Wait for workers to release sockets, audio, and model resources.
 	srv.wg.Wait()
 	return nil
-}
-
-func (s *Server) goWorker(worker func()) {
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
-		worker()
-	}()
 }
 
 func (s *Server) asrLoop(ctx context.Context) {
@@ -136,122 +119,66 @@ func (s *Server) asrLoop(ctx context.Context) {
 			}
 			return
 		case seg := <-segCh:
-			s.handleSegment(ctx, seg)
+			s.handleSegment(seg)
 		}
 	}
 }
 
-func (s *Server) handleSegment(ctx context.Context, seg asr.Segment) {
+func (s *Server) handleSegment(seg asr.Segment) {
 	text := strings.TrimSpace(seg.Text)
 	if text == "" {
 		return
 	}
 	original := text
 	s.lastHeard.Store(time.Now().UnixNano())
-	s.metrics.incHeard()
+	s.metrics.heard.Add(1)
 	s.logger.Infof("heard: %q", text)
-	if !seg.Partial {
-		s.recordTranscript(text)
+	if seg.Partial {
+		return
 	}
+	s.recordTranscript(text)
 	if s.cfg.Wake.Enabled {
-		if !wakeMatches(text, s.cfg.Wake.Word, s.cfg.Wake.Aliases) {
+		var err error
+		text, err = hook.GateWakeText(text, s.cfg.Wake.Word, s.cfg.Wake.Aliases, true)
+		if err != nil {
 			return
 		}
 		s.logger.Infof("wake word matched: %q", s.cfg.Wake.Word)
-		text = removeWakeWord(text, s.cfg.Wake.Word, s.cfg.Wake.Aliases)
 	}
-	// Select hook based on wake tokens (first match wins).
+
 	hk, idx := hook.SelectHookConfig(s.cfg, original)
 	if hk == nil {
 		s.logger.Warn("no matching hook configured; skipping")
 		return
 	}
-	s.hook.SelectHook(hk)
 	s.logger.Infof("hook selected: #%d cmd=%q", idx, hk.Command)
-
-	if seg.Partial {
-		return
-	}
 	if hk.MinChars > 0 && len(text) < hk.MinChars {
 		return
 	}
 
-	if !s.hook.ShouldRun() {
+	if !s.hook.ShouldRun(hk) {
 		s.logger.Debug("hook skipped (cooldown)")
-		s.metrics.incSkipped()
+		s.metrics.skipped.Add(1)
 		return
 	}
 	s.logger.Infof("dispatching hook payload: %q", text)
 	job := hook.Job{
-		Text:      text,
-		Timestamp: time.Now(),
-		Hook:      hk,
+		Text: text,
+		Hook: hk,
 	}
 	select {
 	case s.hookCh <- job:
 	default:
-		s.metrics.incDropped()
+		s.metrics.dropped.Add(1)
 		s.logger.Warn("hook queue full, dropping job")
 	}
-}
-
-func removeWakeWord(text, word string, aliases []string) string {
-	variants := wakeVariants(word, aliases)
-	fields := strings.Fields(text)
-	out := make([]string, 0, len(fields))
-	skipped := false
-	for _, f := range fields {
-		if !skipped && matchesAny(stripPunct(f), variants) {
-			skipped = true
-			continue
-		}
-		out = append(out, f)
-	}
-	return strings.Join(out, " ")
-}
-
-func stripPunct(s string) string {
-	return strings.Trim(s, " ,.!?;:\"'")
-}
-
-func wakeMatches(text, word string, aliases []string) bool {
-	lower := strings.ToLower(text)
-	for _, v := range wakeVariants(word, aliases) {
-		if strings.Contains(lower, v) {
-			return true
-		}
-	}
-	return false
-}
-
-func wakeVariants(word string, aliases []string) []string {
-	v := []string{strings.ToLower(word)}
-	for _, a := range aliases {
-		a = strings.ToLower(strings.TrimSpace(a))
-		if a == "" {
-			continue
-		}
-		v = append(v, a)
-	}
-	return v
-}
-
-func matchesAny(token string, variants []string) bool {
-	for _, v := range variants {
-		if strings.EqualFold(token, v) {
-			return true
-		}
-	}
-	return false
 }
 
 func hookQueueSize(cfg *config.Config) int {
 	maxQ := 16
 	hooks := cfg.EffectiveHooks()
 	for i := range hooks {
-		if hooks[i].QueueSize > maxQ {
-			maxQ = hooks[i].QueueSize
-		}
+		maxQ = max(maxQ, hooks[i].QueueSize)
 	}
 	return maxQ
 }
@@ -327,11 +254,7 @@ func (s *Server) controlLoop(ctx context.Context) {
 			s.logger.Errorf("control accept: %v", err)
 			continue
 		}
-		connWG.Add(1)
-		go func() {
-			defer connWG.Done()
-			s.handleConn(ctx, conn)
-		}()
+		connWG.Go(func() { s.handleConn(ctx, conn) })
 	}
 }
 

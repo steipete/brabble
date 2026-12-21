@@ -1,15 +1,10 @@
 package service
 
-import (
-	"os"
-	"path/filepath"
-)
+import "os"
 
 // Status returns whether the plist exists.
 func Status(label string) (string, bool) {
-	plist := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", label+".plist")
-	if _, err := os.Stat(plist); err == nil {
-		return plist, true
-	}
-	return plist, false
+	path := LaunchdPath(label)
+	_, err := os.Stat(path)
+	return path, err == nil
 }

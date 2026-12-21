@@ -17,7 +17,7 @@ func (s *Server) hookWorker(ctx context.Context) {
 				continue
 			}
 			s.metrics.lastHook.Store(time.Since(start).Milliseconds())
-			s.metrics.incSent()
+			s.metrics.sent.Add(1)
 		}
 	}
 }

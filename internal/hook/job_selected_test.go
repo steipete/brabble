@@ -11,13 +11,13 @@ import (
 
 func TestQueuedJobUsesOriginalHook(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "hook")
-	cfg, _ := config.Default()
 	first := config.HookConfig{Command: "/bin/sh", Args: []string{"-c", `printf first > "$1"`, "hook", marker}}
 	second := config.HookConfig{Command: "/bin/sh", Args: []string{"-c", `printf second > "$1"`, "hook", marker}}
-	runner := NewRunner(cfg, logging.NewTestLogger())
-	runner.SelectHook(&first)
+	runner := NewRunner(logging.NewTestLogger())
 	job := Job{Hook: &first, Text: "hello"}
-	runner.SelectHook(&second)
+	if err := runner.Run(t.Context(), Job{Hook: &second}); err != nil {
+		t.Fatal(err)
+	}
 	if err := runner.Run(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}

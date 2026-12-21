@@ -15,23 +15,7 @@ type metrics struct {
 	lastHook atomic.Int64 // ms
 }
 
-func (m *metrics) reset() {
-	m.heard.Store(0)
-	m.sent.Store(0)
-	m.skipped.Store(0)
-	m.dropped.Store(0)
-	m.lastHook.Store(0)
-}
-
-func (m *metrics) incHeard()   { m.heard.Add(1) }
-func (m *metrics) incSent()    { m.sent.Add(1) }
-func (m *metrics) incSkipped() { m.skipped.Add(1) }
-func (m *metrics) incDropped() { m.dropped.Add(1) }
-
-func (s *Server) metricsServe(ctxDone <-chan struct{}, addr string, logger interface {
-	Infof(string, ...any)
-	Warnf(string, ...any)
-}) {
+func (s *Server) metricsServe(ctxDone <-chan struct{}, addr string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		write := func(format string, args ...any) {
@@ -56,8 +40,8 @@ func (s *Server) metricsServe(ctxDone <-chan struct{}, addr string, logger inter
 		<-ctxDone
 		_ = server.Close()
 	}()
-	logger.Infof("metrics listening on http://%s/metrics", addr)
-	if err := server.ListenAndServe(); err != nil && err.Error() != "http: Server closed" {
-		logger.Warnf("metrics server: %v", err)
+	s.logger.Infof("metrics listening on http://%s/metrics", addr)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		s.logger.Warnf("metrics server: %v", err)
 	}
 }

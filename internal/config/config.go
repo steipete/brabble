@@ -7,14 +7,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
 
 // DefaultWakeWord is the built-in wake phrase.
 const (
-	DefaultWakeWord      = "clawd"
+	DefaultWakeWord = "clawd"
+	// DefaultModel is the model installed by setup.
+	DefaultModel         = "ggml-large-v3-turbo-q8_0.bin"
 	defaultSilenceMS     = 1000
 	defaultMinChars      = 24
 	defaultCooldown      = 1.0
@@ -114,12 +115,14 @@ func Default() (*Config, error) {
 
 	stateDir := filepath.Join(home, defaultStateDirLinux)
 	// macOS prefers ~/Library/Application Support/brabble for state/logs
-	if isMac() {
+	if runtime.GOOS == "darwin" {
 		stateDir = filepath.Join(home, "Library", "Application Support", "brabble")
 	}
 
 	cfg := &Config{}
+	cfg.Paths.ConfigPath = filepath.Join(home, defaultConfigDir, "config.toml")
 
+	cfg.Audio.DeviceIndex = -1
 	cfg.Audio.SampleRate = 16000
 	cfg.Audio.Channels = 1
 	cfg.Audio.FrameMS = 20
@@ -133,7 +136,7 @@ func Default() (*Config, error) {
 	cfg.VAD.EnergyThresh = -35.0
 	cfg.VAD.PartialFlushMS = 4000
 
-	cfg.ASR.ModelPath = filepath.Join(stateDir, "models", "ggml-large-v3-turbo-q8_0.bin")
+	cfg.ASR.ModelPath = filepath.Join(stateDir, "models", DefaultModel)
 	cfg.ASR.Language = "auto"
 	cfg.ASR.ComputeType = "q5_1"
 	cfg.ASR.Device = "auto"
@@ -154,7 +157,6 @@ func Default() (*Config, error) {
 	cfg.Hook.Env = map[string]string{}
 	cfg.Hook.RedactPII = false
 
-	// Default hook entry mirrors single hook (users can override).
 	cfg.Hooks = []HookConfig{}
 
 	cfg.Logging.Level = "info"
@@ -179,40 +181,38 @@ func Default() (*Config, error) {
 	return cfg, nil
 }
 
-// Load loads config from file, applying defaults.
+// Load applies runtime overrides after reading or creating the config file.
 func Load(path string) (*Config, error) {
+	cfg, err := LoadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	applyEnvOverrides(cfg)
+	return cfg, nil
+}
+
+// LoadFile reads settings for editing without persisting environment overrides.
+func LoadFile(path string) (*Config, error) {
 	cfg, err := Default()
 	if err != nil {
 		return nil, err
 	}
-
-	if path == "" {
-		home, _ := os.UserHomeDir()
-		path = filepath.Join(home, defaultConfigDir, "config.toml")
+	if path != "" {
+		cfg.Paths.ConfigPath = path
 	}
-
-	// Read if exists; otherwise write template.
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// ensure dir
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				return nil, err
-			}
-			if err := Save(cfg, path); err != nil {
-				return nil, err
-			}
-			cfg.Paths.ConfigPath = path
-			return cfg, nil
+	data, err := os.ReadFile(cfg.Paths.ConfigPath)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if err := Save(cfg, cfg.Paths.ConfigPath); err != nil {
+			return nil, err
 		}
+	case err != nil:
 		return nil, err
+	default:
+		if err := toml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("parse config: %w", err)
+		}
 	}
-
-	if err := toml.Unmarshal(data, cfg); err != nil {
-		return nil, fmt.Errorf("parse config: %w", err)
-	}
-	cfg.Paths.ConfigPath = path
-	applyEnvOverrides(cfg)
 	return cfg, nil
 }
 
@@ -238,7 +238,7 @@ func (cfg *Config) EffectiveHooks() []HookConfig {
 		return nil
 	}
 	return []HookConfig{{
-		Wake:        append([]string(nil), cfg.Wake.Word),
+		Wake:        []string{cfg.Wake.Word},
 		Aliases:     append([]string(nil), cfg.Wake.Aliases...),
 		Command:     cfg.Hook.Command,
 		Args:        append([]string(nil), cfg.Hook.Args...),
@@ -251,10 +251,6 @@ func (cfg *Config) EffectiveHooks() []HookConfig {
 		Env:         cfg.Hook.Env,
 		RedactPII:   cfg.Hook.RedactPII,
 	}}
-}
-
-func isMac() bool {
-	return runtime.GOOS == "darwin"
 }
 
 // MustStatePaths ensures state dirs exist.
@@ -294,9 +290,4 @@ func applyEnvOverrides(cfg *Config) {
 			cfg.Hooks[i].RedactPII = enabled
 		}
 	}
-}
-
-// NowUnixMilli returns milliseconds since epoch.
-func NowUnixMilli() int64 {
-	return time.Now().UnixMilli()
 }
