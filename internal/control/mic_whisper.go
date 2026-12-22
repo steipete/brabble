@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"strings"
 
 	"github.com/gordonklaus/portaudio"
 	"github.com/spf13/cobra"
@@ -86,13 +87,16 @@ func newMicSetCmd(cfgPath *string) *cobra.Command {
 		Short: "Set microphone by name or --index",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.LoadFile(*cfgPath)
-			if err != nil {
-				return err
-			}
 			idx, _ := cmd.Flags().GetInt("index")
 			if len(args) == 0 && idx < 0 {
 				return fmt.Errorf("provide a device name or --index")
+			}
+			if len(args) > 0 && strings.TrimSpace(args[0]) == "" {
+				return fmt.Errorf("microphone name must not be blank")
+			}
+			cfg, err := config.LoadFile(*cfgPath)
+			if err != nil {
+				return err
 			}
 			if len(args) > 0 {
 				cfg.Audio.DeviceName = args[0]

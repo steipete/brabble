@@ -168,7 +168,7 @@ jobs:
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: v2.20.6
+          version: v2.20.7
           args: release --clean --config /tmp/.goreleaser.yaml --release-notes /tmp/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -182,7 +182,7 @@ jobs:
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: v2.20.6
+          version: v2.20.7
           args: release --clean --snapshot --skip=sign,notarize --config /tmp/.goreleaser.yaml
 
       - name: Remove notarization key

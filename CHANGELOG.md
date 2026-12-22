@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Reject blank config paths, microphone and model selections, WAV paths, metrics addresses and service environment entries before changing files.
+- Show command-specific help, respect `--no-wake=false` on start and serve, and return all 50 lines from newline-terminated logs.
+
+### Changed
+- Use GoReleaser 2.20.7 for release archives and snapshots.
+
 ## [0.1.7] - 2026-12-21
 
 **Highlights:** Brabble now uses the system microphone on first launch, keeps queued speech with the right hook, decodes 32-bit float WAV files correctly, and includes the Go 1.27.5 security fixes.

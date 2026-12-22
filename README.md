@@ -31,6 +31,8 @@ service output. Select/download a model before starting the service.
 - Hidden internal: `serve` runs the foreground daemon (used by `start`, launchd, and systemd). Runtime flags on `start` preserve the inherited environment, including `HOME` and `PATH`.
 - `--metrics-addr` enables Prometheus text endpoint; `--no-wake` bypasses wake word.
 
+Use `brabble <command> --help` for that command's arguments and flags. Omit `--config` to use the default file. Explicit config paths, model selections, microphone names and metrics addresses must have a value. Use `--no-wake=false` to keep the configured wake behavior.
+
 ## PNPM helpers (all build Go, no JS runtime)
 - `pnpm brabble` — build then start daemon (default); extra args pass through, e.g. `pnpm brabble --help`, `pnpm brabble status`.
 - `pnpm start|stop|restart` — lifecycle wrappers.

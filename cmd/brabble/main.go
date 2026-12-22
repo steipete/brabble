@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"brabble/internal/control"
 	"brabble/internal/daemon"
@@ -13,13 +14,13 @@ import (
 const version = "0.1.7"
 
 func main() {
-	if err := run(); err != nil {
+	if err := newRootCmd().Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "brabble",
 		Short: "Brabble — local wake-word voice hook daemon",
@@ -39,6 +40,18 @@ func run() error {
 
 	cfgPath := root.PersistentFlags().StringP("config", "c", "", "Path to config file (TOML). Defaults to ~/.config/brabble/config.toml")
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		for _, name := range []string{"config", "metrics-addr"} {
+			if f := cmd.Flag(name); f != nil && f.Changed {
+				value := strings.TrimSpace(f.Value.String())
+				option, _, _ := strings.Cut(value, "=")
+				if value == "" || value == "--" || value == "-c" || value == "-h" || (strings.HasPrefix(option, "--") && cmd.Flag(option[2:]) != nil) {
+					return fmt.Errorf("--%s requires a value", name)
+				}
+			}
+		}
+		return nil
+	}
 
 	root.AddCommand(daemon.NewStartCmd(cfgPath))
 	root.AddCommand(daemon.NewStopCmd(cfgPath))
@@ -59,7 +72,7 @@ func run() error {
 
 	applyColorHelp(root)
 
-	return root.Execute()
+	return root
 }
 
 func applyColorHelp(root *cobra.Command) {
@@ -70,7 +83,12 @@ func applyColorHelp(root *cobra.Command) {
 		dim      = "\033[2m"
 		reset    = "\033[0m"
 	)
+	defaultHelp := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd != root {
+			defaultHelp(cmd, args)
+			return
+		}
 		out := cmd.OutOrStdout()
 		write := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format, args...) }
 		writeln := func(line string) { _, _ = fmt.Fprintln(out, line) }

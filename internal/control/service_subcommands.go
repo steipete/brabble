@@ -25,10 +25,19 @@ func NewServiceRootCmd(cfgPath *string) *cobra.Command {
 }
 
 func newServiceInstallCmd(cfgPath *string) *cobra.Command {
+	var envPairs []string
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install user service definition",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			env := make(map[string]string)
+			for _, pair := range envPairs {
+				key, value, ok := strings.Cut(pair, "=")
+				if !ok || strings.TrimSpace(key) == "" {
+					return fmt.Errorf("--env requires KEY=VAL")
+				}
+				env[key] = value
+			}
 			cfg, err := config.Load(*cfgPath)
 			if err != nil {
 				return err
@@ -36,15 +45,6 @@ func newServiceInstallCmd(cfgPath *string) *cobra.Command {
 			exe, err := os.Executable()
 			if err != nil {
 				return err
-			}
-			envPairs, _ := cmd.Flags().GetStringArray("env")
-			env := make(map[string]string)
-			for _, p := range envPairs {
-				parts := strings.SplitN(p, "=", 2)
-				if len(parts) != 2 {
-					return fmt.Errorf("bad env %q, want KEY=VAL", p)
-				}
-				env[parts[0]] = parts[1]
 			}
 			params := service.LaunchdParams{
 				Label:  "com.brabble.agent",
@@ -75,7 +75,7 @@ func newServiceInstallCmd(cfgPath *string) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringArray("env", nil, "Env to set in launchd plist (KEY=VAL)")
+	cmd.Flags().StringArrayVar(&envPairs, "env", nil, "Env to set in launchd plist (KEY=VAL)")
 	return cmd
 }
 

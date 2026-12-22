@@ -3,6 +3,7 @@ package control
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -13,6 +14,18 @@ import (
 
 	"github.com/spf13/cobra"
 )
+
+func requiredArgument(label string) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+			return err
+		}
+		if strings.TrimSpace(args[0]) == "" {
+			return fmt.Errorf("%s must not be blank", label)
+		}
+		return nil
+	}
+}
 
 // NewStatusCmd queries daemon status.
 func NewStatusCmd(cfgPath *string) *cobra.Command {
@@ -53,23 +66,25 @@ func NewTailLogCmd(cfgPath *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return tailFile(cfg.Paths.LogPath, 50)
+			return tailFile(cmd.OutOrStdout(), cfg.Paths.LogPath, 50)
 		},
 	}
 }
 
-func tailFile(path string, n int) error {
+func tailFile(w io.Writer, path string, n int) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
 	for _, l := range lines {
 		if strings.TrimSpace(l) != "" {
-			fmt.Println(l)
+			if _, err := fmt.Fprintln(w, l); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -75,7 +75,7 @@ func newModelsDownloadCmd(cfgPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "download <model>",
 		Short: "Download a model from the registry",
-		Args:  cobra.ExactArgs(1),
+		Args:  requiredArgument("model name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(*cfgPath)
 			if err != nil {
@@ -96,7 +96,7 @@ func newModelsSetCmd(cfgPath *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "set <model-name-or-path>",
 		Short: "Set asr.model_path in config",
-		Args:  cobra.ExactArgs(1),
+		Args:  requiredArgument("model name or path"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.LoadFile(*cfgPath)
 			if err != nil {

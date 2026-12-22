@@ -19,6 +19,7 @@ import (
 
 // NewStartCmd starts the daemon (background).
 func NewStartCmd(cfgPath *string) *cobra.Command {
+	var noWake bool
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Start brabble daemon",
@@ -38,7 +39,7 @@ func NewStartCmd(cfgPath *string) *cobra.Command {
 				return err
 			}
 			child := exec.Command(self, "serve", "--config", cfg.Paths.ConfigPath)
-			child.Env = service.StartChildEnv(cmd.Flag("no-wake").Changed, cmd.Flag("metrics-addr").Value.String())
+			child.Env = service.StartChildEnv(noWake, cmd.Flag("metrics-addr").Value.String())
 			child.Stdout = os.Stdout
 			child.Stderr = os.Stderr
 			if err := child.Start(); err != nil {
@@ -52,19 +53,20 @@ func NewStartCmd(cfgPath *string) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().Bool("no-wake", false, "disable wake word requirement for this run")
+	cmd.Flags().BoolVar(&noWake, "no-wake", false, "disable wake word requirement for this run")
 	cmd.Flags().String("metrics-addr", "", "enable metrics at address (e.g., 127.0.0.1:9317) for this run")
 	return cmd
 }
 
 // NewServeCmd runs the daemon foreground (internal).
 func NewServeCmd(cfgPath *string) *cobra.Command {
+	var noWake bool
 	cmd := &cobra.Command{
 		Use:    "serve",
 		Short:  "Run brabble daemon (internal)",
 		Hidden: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flag("no-wake").Changed {
+			if noWake {
 				if err := os.Setenv("BRABBLE_WAKE_ENABLED", "0"); err != nil {
 					return fmt.Errorf("set BRABBLE_WAKE_ENABLED: %w", err)
 				}
@@ -85,7 +87,7 @@ func NewServeCmd(cfgPath *string) *cobra.Command {
 			return run.Serve(cfg, logger)
 		},
 	}
-	cmd.Flags().Bool("no-wake", false, "disable wake word requirement")
+	cmd.Flags().BoolVar(&noWake, "no-wake", false, "disable wake word requirement")
 	cmd.Flags().String("metrics-addr", "", "enable metrics at address (e.g., 127.0.0.1:9317)")
 	return cmd
 }
