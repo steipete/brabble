@@ -17,7 +17,7 @@ func NewTranscribeCmd(cfgPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "transcribe <wavfile>",
 		Short: "Transcribe a WAV file",
-		Args:  cobra.ExactArgs(1),
+		Args:  requiredArgument("WAV file path"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load(*cfgPath)
 			if err != nil {

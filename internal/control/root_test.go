@@ -1,7 +1,9 @@
 package control
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"brabble/internal/config"
@@ -28,5 +30,18 @@ func TestTestHookUsesSingleHookConfiguration(t *testing.T) {
 	cmd.SetArgs([]string{"behavior probe"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("test-hook: %v", err)
+	}
+}
+
+func TestTailFileCountsTerminatedLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.log")
+	for _, end := range []string{"", "\n"} {
+		if err := os.WriteFile(path, []byte("a\nb\nc"+end), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if err := tailFile(&out, path, 2); err != nil || out.String() != "b\nc\n" {
+			t.Fatalf("got %q, %v", out.String(), err)
+		}
 	}
 }
