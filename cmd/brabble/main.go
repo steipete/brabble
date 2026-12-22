@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "0.1.7"
+const version = "0.1.8"
 
 func main() {
 	if err := newRootCmd().Execute(); err != nil {
